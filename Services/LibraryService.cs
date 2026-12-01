@@ -44,6 +44,20 @@ public class LibraryService
     /// Full import pipeline: enumerate → dedupe → read metadata →
     /// cache artwork → save. Progress is reported after every file.
     /// </summary>
+    public async Task PopulateDiscNumbersAsync(IEnumerable<Track> tracks)
+    {
+        foreach (var track in tracks.Where(track =>
+                     track.DiscNumber is null && track.SourceKind == SourceKind.WindowsFile))
+        {
+            var metadata = _reader.Read(track.SourceUri);
+            if (metadata.Track?.DiscNumber is not int discNumber)
+                continue;
+
+            track.DiscNumber = discNumber;
+            await _repo.SaveTrackAsync(track);
+        }
+    }
+
     public async Task<ImportResult> ImportFolderAsync(
         string folderPath,
         IProgress<ImportProgress>? progress = null,

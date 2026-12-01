@@ -40,8 +40,9 @@ public class TrackMetadataReader
                 Album = NullIfBlank(tag.Album),
                 Composer = NullIfBlank(tag.FirstComposer),
 
-                // TagLib returns 0 for "no year recorded", so convert to null.
+                // TagLib returns 0 when a tag has no year, disc, or track number.
                 Year = tag.Year > 0 ? (int)tag.Year : null,
+                DiscNumber = tag.Disc > 0 ? (int)tag.Disc : null,
                 TrackNumber = tag.Track > 0 ? (int)tag.Track : null,
 
                 // Duration comes from the audio stream itself, not the tags.

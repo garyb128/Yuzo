@@ -9,6 +9,9 @@ public partial class NowPlayingViewModel : ObservableObject
     // Expose the whole service so the XAML can bind to Playback.CurrentTrack, etc.
     public PlaybackService Playback { get; }
 
+    [ObservableProperty]
+    private bool isQueueVisible;
+
     public NowPlayingViewModel(PlaybackService playback)
     {
         Playback = playback;
@@ -26,6 +29,9 @@ public partial class NowPlayingViewModel : ObservableObject
 
     [RelayCommand]
     private async Task Previous() => await Playback.PreviousAsync();
+
+    [RelayCommand]
+    private void ToggleQueue() => IsQueueVisible = !IsQueueVisible;
 
     [RelayCommand]
     private async Task Close() => await Shell.Current.GoToAsync(".."); // Go back

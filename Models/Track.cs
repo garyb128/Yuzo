@@ -41,6 +41,7 @@ public class Track
     public string? Album { get; set; }
     public string? Composer { get; set; }
     public int? Year { get; set; }
+    public int? DiscNumber { get; set; }
     public int? TrackNumber { get; set; }
     public double DurationSeconds { get; set; }
     public string? ArtworkPath { get; set; }

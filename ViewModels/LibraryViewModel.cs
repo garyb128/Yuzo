@@ -30,10 +30,23 @@ public partial class LibraryViewModel : ObservableObject
     public ObservableCollection<AlbumTile> FilteredAlbums { get; } = new();
     public ObservableCollection<ArtistTile> FilteredArtistTiles { get; } = new();
     public ObservableCollection<object> VisibleItems { get; } = new();
+    public ObservableCollection<Track> DetailTracks { get; } = new();
+    public ObservableCollection<object> DetailItems { get; } = new();
 
     // ── UI state ──────────────────────────────────────────────────
     [ObservableProperty]
     private string statusMessage = "Ready";
+
+    [ObservableProperty]
+    private bool isDetailView;
+
+    [ObservableProperty]
+    private string detailTitle = "";
+
+    public bool IsLibraryBrowserVisible => !IsDetailView;
+
+    partial void OnIsDetailViewChanged(bool value)
+        => OnPropertyChanged(nameof(IsLibraryBrowserVisible));
 
     private string _selectedView = "Albums";
 
@@ -180,12 +193,14 @@ public partial class LibraryViewModel : ObservableObject
 
     private void UpdateVisibleItems()
     {
-        IEnumerable<object> items = SelectedView switch
-        {
-            "Artists" => FilteredArtistTiles,
-            "Songs" => FilteredTracks,
-            _ => FilteredAlbums,
-        };
+        IEnumerable<object> items = IsDetailView
+            ? DetailItems
+            : SelectedView switch
+            {
+                "Artists" => FilteredArtistTiles,
+                "Songs" => FilteredTracks,
+                _ => FilteredAlbums,
+            };
 
         VisibleItems.Clear();
         foreach (var item in items)
@@ -246,6 +261,9 @@ public partial class LibraryViewModel : ObservableObject
                 Artist = group.First().Artist!,
                 ArtworkPath = group.FirstOrDefault(track => !string.IsNullOrWhiteSpace(track.ArtworkPath))?.ArtworkPath,
                 TrackCount = group.Count(),
+                Tracks = group.OrderBy(track => track.Album, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(track => track.TrackNumber ?? int.MaxValue)
+                    .ToList(),
             })
             .OrderBy(artist => artist.Artist, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -256,13 +274,78 @@ public partial class LibraryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task PlayAlbum(AlbumTile album)
+    private async Task ViewAlbum(AlbumTile album)
     {
-        if (album?.Tracks.FirstOrDefault() is not Track firstTrack)
+        if (album is null)
             return;
 
-        var albumTracks = album.Tracks.ToList();
-        await _playback.PlayTrackAsync(firstTrack, albumTracks);
+        await _library.PopulateDiscNumbersAsync(album.Tracks);
+        ShowDetails(album.Album, album.Tracks, groupByDisc: true);
+    }
+
+    [RelayCommand]
+    private void ViewArtist(ArtistTile artist)
+    {
+        if (artist is null)
+            return;
+
+        ShowDetails(artist.Artist, artist.Tracks, groupByDisc: false);
+    }
+
+    private void ShowDetails(string title, IEnumerable<Track> tracks, bool groupByDisc)
+    {
+        var orderedTracks = tracks
+            .OrderBy(track => track.DiscNumber ?? int.MaxValue)
+            .ThenBy(track => track.TrackNumber ?? int.MaxValue)
+            .ToList();
+
+        DetailTitle = title;
+        DetailTracks.Clear();
+        DetailItems.Clear();
+        foreach (var track in orderedTracks)
+            DetailTracks.Add(track);
+
+        if (groupByDisc && orderedTracks.Any(track => track.DiscNumber.HasValue))
+        {
+            foreach (var discGroup in orderedTracks.GroupBy(track => track.DiscNumber))
+            {
+                DetailItems.Add(new DiscSectionHeader
+                {
+                    Title = discGroup.Key is int discNumber
+                        ? $"Disc {discNumber}"
+                        : "Disc number unknown",
+                });
+
+                foreach (var track in discGroup)
+                    DetailItems.Add(track);
+            }
+        }
+        else
+        {
+            foreach (var track in orderedTracks)
+                DetailItems.Add(track);
+        }
+
+        IsDetailView = true;
+        UpdateVisibleItems();
+    }
+
+    [RelayCommand]
+    private void CloseDetails()
+    {
+        IsDetailView = false;
+        DetailTracks.Clear();
+        DetailItems.Clear();
+        UpdateVisibleItems();
+    }
+
+    [RelayCommand]
+    private async Task PlayDetails()
+    {
+        if (DetailTracks.FirstOrDefault() is not Track firstTrack)
+            return;
+
+        await _playback.PlayTrackAsync(firstTrack, DetailTracks.ToList());
         await Shell.Current.GoToAsync("nowplaying");
     }
 
@@ -271,10 +354,8 @@ public partial class LibraryViewModel : ObservableObject
     {
         if (track is null) return;
 
-        // Pass the current filtered list so the queue matches what you see on screen
-        await _playback.PlayTrackAsync(track, FilteredTracks.ToList());
-
-        // Navigate to the NowPlaying page
+        var queue = IsDetailView ? DetailTracks.ToList() : FilteredTracks.ToList();
+        await _playback.PlayTrackAsync(track, queue);
         await Shell.Current.GoToAsync("nowplaying");
     }
 

@@ -8,5 +8,6 @@
         public string Artist { get; set; } = "";
         public string? ArtworkPath { get; set; }
         public int TrackCount { get; set; }
+        public IReadOnlyList<Track> Tracks { get; set; } = Array.Empty<Track>();
     }
 }

@@ -7,6 +7,7 @@ public partial class LibraryPage : ContentPage
 {
     private readonly LibraryViewModel _vm;
     private int _layoutSpan = 2;
+    private bool _isAlbumGrid = true;
 
     public LibraryPage(LibraryViewModel vm, PlaybackService playback)
     {
@@ -18,7 +19,8 @@ public partial class LibraryPage : ContentPage
         LibraryItems.SizeChanged += (_, _) => UpdateAlbumColumns();
         _vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(LibraryViewModel.SelectedView))
+            if (e.PropertyName is nameof(LibraryViewModel.SelectedView)
+                or nameof(LibraryViewModel.IsDetailView))
                 UpdateAlbumColumns();
         };
     }
@@ -27,20 +29,27 @@ public partial class LibraryPage : ContentPage
     {
         const double cardWidth = 150;
         const double itemSpacing = 12;
-        var span = _vm.SelectedView == "Albums"
+        var span = _vm.SelectedView == "Albums" && !_vm.IsDetailView
             ? Math.Max(1, (int)((LibraryItems.Width + itemSpacing) / (cardWidth + itemSpacing)))
             : 1;
+        var isAlbumGrid = _vm.SelectedView == "Albums" && !_vm.IsDetailView && span > 1;
 
-        if (span == _layoutSpan)
+        if (span == _layoutSpan && isAlbumGrid == _isAlbumGrid)
             return;
 
         _layoutSpan = span;
-        LibraryItems.ItemsLayout = new GridItemsLayout(ItemsLayoutOrientation.Vertical)
-        {
-            Span = span,
-            HorizontalItemSpacing = itemSpacing,
-            VerticalItemSpacing = 20,
-        };
+        _isAlbumGrid = isAlbumGrid;
+        LibraryItems.ItemsLayout = isAlbumGrid
+            ? new GridItemsLayout(ItemsLayoutOrientation.Vertical)
+            {
+                Span = span,
+                HorizontalItemSpacing = itemSpacing,
+                VerticalItemSpacing = 20,
+            }
+            : new LinearItemsLayout(ItemsLayoutOrientation.Vertical)
+            {
+                ItemSpacing = 12,
+            };
     }
 
     protected override async void OnAppearing()
